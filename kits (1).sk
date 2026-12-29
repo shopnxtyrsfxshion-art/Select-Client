@@ -1,0 +1,241 @@
+# Kits GUI  (/kit oder /kits)
+# Benötigt: Paper 1.21.5 oder neuer + Skript. Keine Addons.
+# Ersetzt modkit-gui.sk (die alte Datei bitte löschen, sonst gibt es doppelte Befehle).
+# Zusätzlich geladen sein müssen:
+#   mod-menu.sk (liefert modKit)
+#   dev.sk ODER developer-menu.sk (liefert devKit)
+#   starter.sk (liefert /starter)
+#
+# Das GUI zeigt JEDEM Spieler alle Kits. Das Spieler Kit kann jeder holen.
+# Die anderen Kits kann nur holen, wer von einem OP eingetragen wurde:
+#   /modadd Name          /modremove Name
+#   /devadd Name          /devremove Name
+#   /vexplus add Name     /vexplus remove Name
+#   /vexplusplus add Name /vexplusplus remove Name
+# Spieler brauchen selbst KEIN OP. Entfernen wirkt sofort, auch bei offenem GUI.
+
+command /vexplus <text> <offlineplayer>:
+    permission: vexolia.admin
+    permission message: &cKeine Rechte.
+    trigger:
+        if arg-1 is "add":
+            set {vexplus::liste::%uuid of arg-2%} to true
+            send "&a%arg-2% darf jetzt das Vexolia+ Kit holen." to sender
+        else if arg-1 is "remove":
+            delete {vexplus::liste::%uuid of arg-2%}
+            send "&e%arg-2% darf das Vexolia+ Kit nicht mehr holen." to sender
+        else:
+            send "&cNutze: /vexplus <add|remove> <Name>" to sender
+
+command /vexplusplus <text> <offlineplayer>:
+    permission: vexolia.admin
+    permission message: &cKeine Rechte.
+    trigger:
+        if arg-1 is "add":
+            set {vexplusplus::liste::%uuid of arg-2%} to true
+            send "&a%arg-2% darf jetzt das Vexolia++ Kit holen." to sender
+        else if arg-1 is "remove":
+            delete {vexplusplus::liste::%uuid of arg-2%}
+            send "&e%arg-2% darf das Vexolia++ Kit nicht mehr holen." to sender
+        else:
+            send "&cNutze: /vexplusplus <add|remove> <Name>" to sender
+
+# ---------- Berechtigungen ----------
+
+function kitHatMod(p: player) :: boolean:
+    if {mod::liste::%uuid of {_p}%} is set:
+        return true
+    return false
+
+function kitHatDev(p: player) :: boolean:
+    if {dev::liste::%uuid of {_p}%} is set:
+        return true
+    return false
+
+# Liste ODER die bisherige Permission (Rang) vexolia.plus
+function kitHatVexPlus(p: player) :: boolean:
+    if {vexplus::liste::%uuid of {_p}%} is set:
+        return true
+    if {_p} has permission "vexolia.plus":
+        return true
+    return false
+
+# Liste ODER die bisherige Permission vexolia.doubleplus
+function kitHatVexPlusPlus(p: player) :: boolean:
+    if {vexplusplus::liste::%uuid of {_p}%} is set:
+        return true
+    if {_p} has permission "vexolia.doubleplus":
+        return true
+    return false
+
+function kitStatus(hat: boolean) :: text:
+    if {_hat} is true:
+        return "&aKlicke zum Abholen"
+    return "&cGesperrt &7(nur für Berechtigte)"
+
+function kitFreieSlots(p: player) :: integer:
+    set {_frei} to 0
+    loop integers from 0 to 35:
+        if slot loop-value of {_p}'s inventory is air:
+            add 1 to {_frei}
+    return {_frei}
+
+# ---------- 24h-Sperre für Mod- und Developer-Kit (OPs ohne Cooldown) ----------
+
+function kitGesperrt(p: player, kit: text) :: boolean:
+    if {_p} is op:
+        return false
+    if {kit.cooldown::%{_kit}%::%uuid of {_p}%} is set:
+        set {_seit} to difference between now and {kit.cooldown::%{_kit}%::%uuid of {_p}%}
+        if {_seit} is less than 24 hours:
+            set {_left} to 24 hours - {_seit}
+            send "&cDieses Kit ist noch nicht bereit. Verbleibend: &e%{_left}%&c." to {_p}
+            return true
+    if kitFreieSlots({_p}) is less than 9:
+        send "&cDu brauchst mindestens 9 freie Inventarplätze!" to {_p}
+        return true
+    return false
+
+function kitMerken(p: player, kit: text):
+    if {_p} is not op:
+        set {kit.cooldown::%{_kit}%::%uuid of {_p}%} to now
+
+# ---------- GUI ----------
+
+command /kit:
+    aliases: kits
+    executable by: players
+    trigger:
+        set {_menu} to chest inventory with 3 rows named "&8Kits"
+        loop 27 times:
+            set slot (loop-number - 1) of {_menu} to gray stained glass pane named " "
+
+        set slot 11 of {_menu} to chest named "&a&lSpieler Kit" with lore "&7Für jeden Spieler" and "&7Cooldown: &e24 Stunden" and "" and "&aKlicke zum Abholen"
+
+        set {_s} to kitStatus(kitHatVexPlus(player))
+        set slot 12 of {_menu} to diamond chestplate named "&b&lVexolia+ Kit" with lore "&7Diamant Rüstung" and "&7Cooldown: &e24 Stunden" and "" and {_s}
+
+        set {_s} to kitStatus(kitHatVexPlusPlus(player))
+        set slot 13 of {_menu} to netherite chestplate named "&d&lVexolia++ Kit" with lore "&7Netherite Rüstung, Diamant Tools, Steak" and "&7Cooldown: &e24 Stunden" and "" and {_s}
+
+        set {_s} to kitStatus(kitHatMod(player))
+        set slot 14 of {_menu} to blue shulker box named "&b&lModerator Kit" with lore "&7Netherite Rüstung und Tools" and "&7Cooldown: &e24 Stunden" and "" and {_s}
+
+        set {_s} to kitStatus(kitHatDev(player))
+        set slot 15 of {_menu} to black shulker box named "&5&lDeveloper Kit" with lore "&7Cooldown: &e24 Stunden" and "" and {_s}
+
+        set slot 22 of {_menu} to barrier named "&cSchließen"
+        set metadata tag "kitgui" of player to {_menu}
+        open {_menu} to player
+
+on inventory click:
+    current inventory of player is metadata tag "kitgui" of player
+    cancel event
+    event-inventory is metadata tag "kitgui" of player
+    set {_slot} to index of event-slot
+    if {_slot} is 11:
+        close inventory of player
+        make player execute command "starter"
+    else if {_slot} is 12:
+        close inventory of player
+        kitVexPlus(player)
+    else if {_slot} is 13:
+        close inventory of player
+        kitVexPlusPlus(player)
+    else if {_slot} is 14:
+        # bei jedem Klick neu prüfen, falls jemand inzwischen entfernt wurde
+        if kitHatMod(player) is not true:
+            send "&cDas Moderator Kit ist nur für Moderatoren."
+            stop
+        if kitGesperrt(player, "mod") is true:
+            stop
+        close inventory of player
+        modKit(player)
+        kitMerken(player, "mod")
+    else if {_slot} is 15:
+        if kitHatDev(player) is not true:
+            send "&cDas Developer Kit ist nur für Developer."
+            stop
+        if kitGesperrt(player, "dev") is true:
+            stop
+        close inventory of player
+        devKit(player)
+        kitMerken(player, "dev")
+    else if {_slot} is 22:
+        close inventory of player
+
+on inventory drag:
+    current inventory of player is metadata tag "kitgui" of player
+    cancel event
+
+# ---------- Vexolia+ Kit (24 Stunden Cooldown, OPs ohne Cooldown) ----------
+
+function kitVexPlus(p: player):
+    if kitHatVexPlus({_p}) is not true:
+        send "&cDas Vexolia+ Kit ist nur für Berechtigte." to {_p}
+        stop
+    if {_p} is not op and {vexolia.cooldown::%uuid of {_p}%} is set:
+        # alte 36h-Sperren auf höchstens 24h kürzen
+        if {vexolia.cooldown::%uuid of {_p}%} is after (24 hours after now):
+            set {vexolia.cooldown::%uuid of {_p}%} to 24 hours after now
+        if {vexolia.cooldown::%uuid of {_p}%} is after now:
+            set {_left} to difference between {vexolia.cooldown::%uuid of {_p}%} and now
+            send "&cDein Vexolia+ Kit ist noch nicht bereit. Verbleibend: &e%{_left}%&c." to {_p}
+            stop
+    if kitFreieSlots({_p}) is less than 4:
+        send "&cDu brauchst mindestens 4 freie Inventarplätze!" to {_p}
+        stop
+    loop diamond helmet, diamond chestplate, diamond leggings and diamond boots:
+        set {_i} to loop-value
+        set name of {_i} to "&b&lVexolia+ Rüstung"
+        enchant {_i} with protection 4, unbreaking 3 and mending 1
+        give {_i} to {_p}
+    if {_p} is not op:
+        set {vexolia.cooldown::%uuid of {_p}%} to 24 hours after now
+    send "&aDu hast deine Vexolia+ Rüstung erhalten!" to {_p}
+
+# ---------- Vexolia++ Kit (24 Stunden Cooldown, OPs ohne Cooldown) ----------
+
+function kitVexPlusPlus(p: player):
+    if kitHatVexPlusPlus({_p}) is not true:
+        send "&cDas Vexolia++ Kit ist nur für Berechtigte." to {_p}
+        stop
+    if {_p} is not op and {vexolia.doubleplus.cooldown::%uuid of {_p}%} is set:
+        if difference between now and {vexolia.doubleplus.cooldown::%uuid of {_p}%} is less than 24 hours:
+            set {_left} to 24 hours - difference between now and {vexolia.doubleplus.cooldown::%uuid of {_p}%}
+            send "&cDein Vexolia++-Kit ist noch nicht bereit. Verbleibend: &e%{_left}%&c." to {_p}
+            stop
+    if kitFreieSlots({_p}) is less than 8:
+        send "&cDu brauchst mindestens 8 freie Inventarplätze!" to {_p}
+        stop
+
+    # Rüstung
+    set {_i} to netherite helmet named "&dVexolia++ Helm"
+    enchant {_i} with protection 4, unbreaking 3, mending 1, thorns 3, respiration 3 and aqua affinity 1
+    give {_i} to {_p}
+    set {_i} to netherite chestplate named "&dVexolia++ Brustplatte"
+    enchant {_i} with protection 4, unbreaking 3, mending 1 and thorns 3
+    give {_i} to {_p}
+    set {_i} to netherite leggings named "&dVexolia++ Hose"
+    enchant {_i} with protection 4, unbreaking 3, mending 1, thorns 3 and swift sneak 3
+    give {_i} to {_p}
+    set {_i} to netherite boots named "&dVexolia++ Schuhe"
+    enchant {_i} with protection 4, unbreaking 3, mending 1, thorns 3, feather falling 4, depth strider 3 and soul speed 3
+    give {_i} to {_p}
+
+    # Waffen und Werkzeug
+    set {_i} to diamond sword named "&dVexolia++ Schwert"
+    enchant {_i} with sharpness 5, unbreaking 3, mending 1, looting 3, fire aspect 2 and sweeping edge 3
+    give {_i} to {_p}
+    set {_i} to diamond axe named "&dVexolia++ Axt"
+    enchant {_i} with sharpness 5, efficiency 5, unbreaking 3, mending 1 and fortune 3
+    give {_i} to {_p}
+    set {_i} to diamond pickaxe named "&dVexolia++ Spitzhacke"
+    enchant {_i} with efficiency 5, fortune 3, unbreaking 3 and mending 1
+    give {_i} to {_p}
+
+    give 64 cooked beef to {_p}
+
+    if {_p} is not op:
+        set {vexolia.doubleplus.cooldown::%uuid of {_p}%} to now
+    send "&aDu hast dein Vexolia++-Kit erhalten!" to {_p}
